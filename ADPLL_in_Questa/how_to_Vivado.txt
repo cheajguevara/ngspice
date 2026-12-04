@@ -56,6 +56,8 @@ Expected Pre-Synthesis Output:
   $finish called at time : 16729300 ps : File ".../adpll_tb.sv" Line 95
 
 & 'C:\Xilinx\2025.1\Vivado\bin\xsim.bat' --gui sim_pre\adpll_pre.wdb -tclbatch view_waves.tcl
+add_marker 14625.217ns
+add_marker 15000ns
 
 3. SYNTHESIS & FUNCTIONAL NETLIST GENERATION
 --------------------------------------------------------------------------------
