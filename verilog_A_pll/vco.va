@@ -1,0 +1,32 @@
+`include "disciplines.vams"
+`include "constants.vams"
+
+module vco_va(vctrl, vout, gnd);
+  input vctrl;
+  output vout;
+  inout gnd;
+  electrical vctrl, vout, gnd;
+
+  parameter real f0 = 10e6;      // Center frequency at 0V (10 MHz)
+  parameter real kvco = 60e6;    // VCO gain (60 MHz/V)
+  parameter real vhigh = 1.0;    // Logic high (1V)
+  parameter real vlow = 0.0;     // Logic low (0V)
+  parameter real rout = 100.0;   // Output impedance (100 Ohms)
+
+  real freq, phase, sq_wave, vtarget;
+
+  analog begin
+    // Calculate instantaneous frequency relative to gnd
+    freq = f0 + kvco * V(vctrl, gnd);
+
+    // Integrate frequency over time to get continuous phase
+    phase = idt(freq, 0.0);
+
+    // Smooth square wave using tanh(gain * sin(2*pi*phase))
+    sq_wave = 0.5 * (1.0 + tanh(10.0 * sin(`M_TWO_PI * phase)));
+    vtarget = vlow + (vhigh - vlow) * sq_wave;
+
+    // Drive output via Norton equivalent for fast, clean SPICE convergence
+    I(vout, gnd) <+ (V(vout, gnd) - vtarget) / rout;
+  end
+endmodule

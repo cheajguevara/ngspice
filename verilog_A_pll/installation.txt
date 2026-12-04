@@ -1,0 +1,109 @@
+INSTALLING OPENVAF AND NGSPICE ON WINDOWS
+=========================================
+
+These steps install the Windows programs used by this PLL simulation. The
+commands below assume the project files are in:
+
+    F:\ARM_EXP\ngspice\verilog_A_pll
+
+OpenVAF is the Verilog-A compiler. ngspice is the circuit simulator. You do
+not need Docker, Rust, or Cargo when using the prebuilt Windows OpenVAF file.
+
+
+1. INSTALL OPENVAF
+------------------
+
+Download the prebuilt Windows development build from the OpenVAF project:
+
+    https://openva.fra1.digitaloceanspaces.com/openvaf_devel-x86_64-pc-windows-msvc.tar.gz
+
+This is a development/nightly build; the installed copy used for this project
+reported version 23.5.0. The official OpenVAF website also links to releases:
+
+    https://openvaf.semimod.de
+
+To download and extract the Windows build using PowerShell:
+
+    $installDir = Join-Path $env:LOCALAPPDATA 'Programs\OpenVAF'
+    New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+    $archive = Join-Path $env:TEMP 'openvaf-windows.tar.gz'
+    Invoke-WebRequest `
+      -Uri 'https://openva.fra1.digitaloceanspaces.com/openvaf_devel-x86_64-pc-windows-msvc.tar.gz' `
+      -OutFile $archive
+    tar -xzf $archive -C $installDir
+
+The executable should now be here:
+
+    %LOCALAPPDATA%\Programs\OpenVAF\openvaf.exe
+
+To make the command "openvaf" available in terminals:
+
+  1. Open Start and search for "Edit environment variables for your account".
+  2. Under User variables, select "Path", then Edit, then New.
+  3. Add this folder (use your Windows account's actual path if different):
+
+       %LOCALAPPDATA%\Programs\OpenVAF
+
+  4. Save the dialogs and open a NEW PowerShell or Command Prompt window.
+
+Check the installation:
+
+    openvaf --version
+
+If you did not add OpenVAF to PATH, check it by its full path instead:
+
+    & "$env:LOCALAPPDATA\Programs\OpenVAF\openvaf.exe" --version
+
+
+2. INSTALL NGSPICE
+------------------
+
+1. Visit the official ngspice download page:
+
+       https://ngspice.sourceforge.io/download.html
+
+2. Download the latest Windows 64-bit ZIP archive.
+3. In File Explorer, right-click the ZIP and choose "Extract All...".
+   Extract it to a straightforward location, for example:
+
+       C:\ngspice-47_64
+
+   The version number in the folder name can differ. Keep the folders inside
+   the extracted archive in place. The executable should be in:
+
+       C:\ngspice-47_64\Spice64\bin\ngspice.exe
+
+4. Double-click ngspice.exe to check that it opens, then close it.
+
+You can also start ngspice from PowerShell by using its full path. For example:
+
+    & "C:\ngspice-47_64\Spice64\bin\ngspice.exe"
+
+Optional: add the folder containing ngspice.exe
+(for example, C:\ngspice-47_64\Spice64\bin) to your User Path using the same
+Windows environment-variable steps above. Open a new terminal afterward.
+
+
+3. COMPILE THE VCO AND RUN THE PLL
+----------------------------------
+
+Run the following commands in PowerShell. If your project is in a different
+folder, change the first line. If you extracted ngspice to another location,
+update its path on the last line.
+
+    Set-Location 'F:\ARM_EXP\ngspice\verilog_A_pll'
+    openvaf .\vco.va
+    & "C:\ngspice-47_64\Spice64\bin\ngspice.exe" .\pll_va.cir
+
+The OpenVAF command compiles vco.va and creates vco.osdi in the current folder.
+The ngspice netlist loads that model with "pre_osdi vco.osdi", runs the
+transient simulation, and displays the plots. Run both commands from the
+project folder so ngspice can find vco.osdi.
+
+If "openvaf" is not recognized, use the full executable path:
+
+    & "$env:LOCALAPPDATA\Programs\OpenVAF\openvaf.exe" .\vco.va
+
+If you edit vco.va, compile it again before running ngspice so vco.osdi is
+updated. If ngspice reports that vco.osdi cannot be found, check that it was
+created and that PowerShell is currently in the project folder.

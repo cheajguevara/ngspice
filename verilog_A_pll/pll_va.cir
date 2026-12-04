@@ -1,0 +1,53 @@
+* Mixed-Signal Charge-Pump PLL using Real Verilog-A VCO
+
+* 1. Reference Clock (10 MHz square wave)
+Vref ref 0 PULSE(0 1 10n 1n 1n 49n 100n)
+
+* 2. Digital-to-Analog & Analog-to-Digital Bridges
+abridge1 [ref div_out] [d_ref d_div] adc_buff
+.model adc_buff adc_bridge(in_low=0.4 in_high=0.6)
+
+abridge2 [up dn] [a_up a_dn] dac_buff
+.model dac_buff dac_bridge(out_low=0 out_high=1)
+
+* 3. Phase Frequency Detector (PFD)
+adff1 d_one d_ref d_zero d_rst up up_n d_dff1
+adff2 d_one d_div d_zero d_rst dn dn_n d_dff2
+aand1 [up dn] d_rst d_and1
+.model d_dff1 d_dff(rise_delay=1n fall_delay=1n)
+.model d_dff2 d_dff(rise_delay=1n fall_delay=1n)
+.model d_and1 d_and(rise_delay=1n fall_delay=1n)
+
+apull1 d_one pullup1
+.model pullup1 d_pullup
+apull0 d_zero pulldown0
+.model pulldown0 d_pulldown
+
+* 4. Charge Pump (+/- 100uA)
+Bcp 0 vctrl I = 100u * (V(a_up) - V(a_dn))
+
+* 5. Passive Loop Filter
+R1 vctrl n1 10k
+C1 n1 0 100p
+C2 vctrl 0 10p
+
+* 6. REAL VERILOG-A VCO INSTANCE
+Nvco vctrl vco_out 0 vco_model
+.model vco_model vco_va f0=10e6 kvco=60e6
+
+* 7. Frequency Divider (Divide-by-4)
+abridge3 [vco_out] [d_vco] adc_buff
+adiv1 d_q1n d_vco d_zero d_zero d_q1 d_q1n d_dff1
+adiv2 d_q2n d_q1  d_zero d_zero d_q2 d_q2n d_dff1
+abridge4 [d_q2] [div_out] dac_buff
+
+* 8. Simulation Control
+.options method=gear reltol=1e-3
+.tran 0.5n 4u 0 0.5n
+.control
+pre_osdi vco.osdi
+run
+plot v(vctrl)
+plot v(ref) v(div_out)+1.5 v(vco_out)+3 xlimit 3.8u 4u
+.endc
+.end

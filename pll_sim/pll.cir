@@ -1,0 +1,59 @@
+* Simple Behavioral Charge-Pump PLL (10 MHz Ref -> 40 MHz Out)
+
+* 1. Reference Clock (10 MHz square wave)
+Vref ref 0 PULSE(0 1 0 1n 1n 49n 100n)
+
+* 2. Digital-to-Analog & Analog-to-Digital Bridges
+abridge1 [ref div_out] [d_ref d_div] adc_buff
+.model adc_buff adc_bridge(in_low=0.4 in_high=0.6)
+
+abridge2 [up dn] [a_up a_dn] dac_buff
+.model dac_buff dac_bridge(out_low=0 out_high=1)
+
+* 3. Phase Frequency Detector (PFD using built-in XSPICE Flip-Flops & AND gate)
+adff1 d_one d_ref d_zero d_rst up up_n d_dff1
+adff2 d_one d_div d_zero d_rst dn dn_n d_dff2
+aand1 [up dn] d_rst d_and1
+.model d_dff1 d_dff(rise_delay=1n fall_delay=1n)
+.model d_dff2 d_dff(rise_delay=1n fall_delay=1n)
+.model d_and1 d_and(rise_delay=1n fall_delay=1n)
+
+* Digital logic constants (1 and 0) - no brackets needed here
+apull1 d_one pullup1
+.model pullup1 d_pullup
+apull0 d_zero pulldown0
+.model pulldown0 d_pulldown
+
+* 4. Charge Pump (Pumps +/- 100uA into loop filter based on UP/DN)
+Bcp 0 vctrl I = 100u * (V(a_up) - V(a_dn))
+
+* 5. Passive Loop Filter (Stabilizes control voltage)
+R1 vctrl n1 10k
+C1 n1 0 100p
+C2 vctrl 0 10p
+
+* 6. Voltage-Controlled Oscillator (VCO: 10 MHz at 0V + 60 MHz/V gain)
+* A current source charging a 1F capacitor acts as an exact time integrator
+Bfreq 0 phase I = 6.283185 * (10e6 + 60e6 * V(vctrl))
+Cphase phase 0 1
+Rphase phase 0 1G
+Bvco_sine vco_sin 0 V = sin(V(phase))
+
+* Convert VCO sine wave to digital clock (0V to 1V)
+Bvco_dig vco_out 0 V = V(vco_sin) > 0 ? 1 : 0
+
+* 7. Frequency Divider (Divide-by-4 using two D Flip-Flops)
+abridge3 [vco_out] [d_vco] adc_buff
+adiv1 d_q1n d_vco d_zero d_zero d_q1 d_q1n d_dff1
+adiv2 d_q2n d_q1  d_zero d_zero d_q2 d_q2n d_dff1
+abridge4 [d_q2] [div_out] dac_buff
+
+* 8. Simulation Control (Run for 4 microseconds)
+.tran 1n 4u
+.control
+run
+* Plot Control Voltage (shows locking!) and zoomed-in clocks at the end
+plot v(vctrl)
+plot v(ref) v(div_out)+1.5 v(vco_out)+3 xlimit 3.8u 4u
+.endc
+.end
