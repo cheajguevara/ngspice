@@ -1,0 +1,14 @@
+How to Run the Mixed-Signal Charge-Pump PLL Simulation (PowerShell)
+====================================================================
+
+1. Navigate to this directory:
+   cd F:\ARM_EXP\ngspice\verilog_A_pll
+
+2. Compile the Verilog-A VCO model (vco.va -> vco.osdi):
+   & "$env:LOCALAPPDATA\Programs\OpenVAF\openvaf.exe" vco.va
+
+   (Or, if openvaf.exe is already in your PATH:)
+   openvaf.exe vco.va
+
+3. Run the circuit simulation in ngspice:
+   C:\ngspice-47_64\Spice64\bin\ngspice.exe pll_va.cir
