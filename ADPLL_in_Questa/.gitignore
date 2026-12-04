@@ -1,0 +1,26 @@
+# Vivado logs, journals, and build outputs
+*.jou
+*.log
+*.pb
+*.str
+*.wdb
+*.vcd
+*.xpr
+.Xil/
+vivado_out/
+sim_pre/
+sim_post/
+xsim.dir/
+
+# Questa / ModelSim simulation artifacts
+work/
+transcript
+*.wlf
+*.vstf
+modelsim.ini
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp

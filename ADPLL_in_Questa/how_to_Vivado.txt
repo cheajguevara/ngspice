@@ -1,0 +1,118 @@
+================================================================================
+Vivado CLI Simulation Guide: Pre-Synthesis (RTL) & Post-Synthesis (Functional)
+Project: ADPLL (Spartan-7 MMCME2_BASE 4x Clock Multiplier, xc7s25csga225-1)
+================================================================================
+
+1. PREREQUISITES & ENVIRONMENT SETUP
+--------------------------------------------------------------------------------
+Tools:
+  - Xilinx Vivado 2025.1 (vivado, xvlog, xelab, xsim)
+
+PowerShell setup (Windows):
+  $Root      = 'F:\ARM_EXP\ngspice\ADPLL_in_Questa'
+  $VivadoBin = 'C:\Xilinx\2025.1\Vivado\bin'
+  $GlblFile  = 'C:\Xilinx\2025.1\data\verilog\src\glbl.v'
+
+Key Notes:
+  - Target FPGA: xc7s25csga225-1 (Digilent Cmod S7), configured in synth_adpll.tcl.
+  - Both adpll_top.sv and adpll_tb.sv must have `timescale 1ns/1ps (required by xelab).
+  - Always compile into -work xil_defaultlib (xvlog defaults to "work", whereas
+    xelab references xil_defaultlib.adpll_tb and xil_defaultlib.glbl).
+  - glbl.v and -L unisims_ver -L secureip are required for MMCME2_BASE and BUFG.
+
+
+2. PRE-SYNTHESIS (BEHAVIORAL RTL) SIMULATION (CLI)
+--------------------------------------------------------------------------------
+  $PreSim = Join-Path $Root 'sim_pre'
+  New-Item -ItemType Directory -Force $PreSim | Out-Null
+  Set-Location $PreSim
+
+  # Step 1: Compile RTL + testbench + glbl into xil_defaultlib
+  & "$VivadoBin\xvlog.bat" -work xil_defaultlib --sv `
+      (Join-Path $Root 'adpll_top.sv') `
+      (Join-Path $Root 'adpll_tb.sv') `
+      $GlblFile
+  if ($LASTEXITCODE -ne 0) { throw 'xvlog failed' }
+
+  # Step 2: Elaborate snapshot with debug waveforms enabled
+  & "$VivadoBin\xelab.bat" -L xil_defaultlib -L unisims_ver -L secureip `
+      -debug typical --snapshot adpll_pre `
+      xil_defaultlib.adpll_tb xil_defaultlib.glbl
+  if ($LASTEXITCODE -ne 0) { throw 'xelab failed' }
+
+  # Step 3: Run simulation to $finish (prints frequencies & assertion status)
+  & "$VivadoBin\xsim.bat" adpll_pre -runall -log adpll_pre.log
+  if ($LASTEXITCODE -ne 0) { throw 'xsim failed' }
+
+Expected Pre-Synthesis Output:
+  INFO: Input clock period = 83.333 ns (12.000 MHz), expected output = 20.833 ns (48.000 MHz).
+    [Window 0] period = 20.8335 ns | freq = 47.9996 MHz | locked = 1
+    [Window 1] period = 20.8335 ns | freq = 47.9996 MHz | locked = 1
+    [Window 2] period = 20.8335 ns | freq = 47.9996 MHz | locked = 1
+    [Window 3] period = 20.8335 ns | freq = 47.9996 MHz | locked = 1
+    [Window 4] period = 20.8335 ns | freq = 47.9996 MHz | locked = 1
+  PASS: MMCM locked and output frequency stable at 47.9996 MHz (max window-to-window delta = 0.0000 MHz).
+  $finish called at time : 16729300 ps : File ".../adpll_tb.sv" Line 95
+
+
+3. SYNTHESIS & FUNCTIONAL NETLIST GENERATION
+--------------------------------------------------------------------------------
+  Set-Location $Root
+  & "$VivadoBin\vivado.bat" -mode batch -source (Join-Path $Root 'synth_adpll.tcl')
+  if ($LASTEXITCODE -ne 0) { throw 'vivado synthesis failed' }
+
+Generated Outputs (in vivado_out\):
+  - vivado_out\adpll_top_funcsim.v   (post-synthesis functional Verilog netlist)
+  - vivado_out\adpll_top_synth.dcp   (synthesized design checkpoint)
+  - vivado_out\utilization.rpt       (resource utilization report)
+  - vivado_out\timing_summary.rpt    (timing summary report)
+
+
+4. POST-SYNTHESIS (FUNCTIONAL NETLIST) SIMULATION (CLI)
+--------------------------------------------------------------------------------
+  $PostSim = Join-Path $Root 'sim_post'
+  New-Item -ItemType Directory -Force $PostSim | Out-Null
+  Set-Location $PostSim
+
+  # Step 1: Compile synthesized functional netlist (Verilog) + testbench (SV) + glbl
+  & "$VivadoBin\xvlog.bat" -work xil_defaultlib `
+      (Join-Path $Root 'vivado_out\adpll_top_funcsim.v') `
+      $GlblFile
+  if ($LASTEXITCODE -ne 0) { throw 'xvlog netlist failed' }
+
+  & "$VivadoBin\xvlog.bat" -work xil_defaultlib --sv `
+      (Join-Path $Root 'adpll_tb.sv')
+  if ($LASTEXITCODE -ne 0) { throw 'xvlog tb failed' }
+
+  # Step 2: Elaborate post-synthesis snapshot
+  # Note: adpll_top_funcsim.v has parameters baked in during synthesis, so if
+  # adpll_tb passes #(CLKIN_PERIOD_NS) override, Vivado ignores/warns or you can
+  # keep CLKIN_PERIOD_NS matching synthesis (83.333 ns = 12 MHz).
+  & "$VivadoBin\xelab.bat" -L xil_defaultlib -L unisims_ver -L secureip `
+      -debug typical --snapshot adpll_post `
+      xil_defaultlib.adpll_tb xil_defaultlib.glbl
+  if ($LASTEXITCODE -ne 0) { throw 'xelab post-synth failed' }
+
+  # Step 3: Run post-synthesis simulation
+  & "$VivadoBin\xsim.bat" adpll_post -runall -log adpll_post.log
+  if ($LASTEXITCODE -ne 0) { throw 'xsim post-synth failed' }
+
+
+5. OPENING WAVEFORMS IN VIVADO XSIM GUI
+--------------------------------------------------------------------------------
+After running xsim with "-debug typical" in xelab, a .wdb file is saved:
+  - Pre-synth:  sim_pre\adpll_pre.wdb
+  - Post-synth: sim_post\adpll_post.wdb
+
+Open in GUI:
+  & "$VivadoBin\xsim.bat" --gui (Join-Path $Root 'sim_pre\adpll_pre.wdb')
+  # Or for post-synth:
+  & "$VivadoBin\xsim.bat" --gui (Join-Path $Root 'sim_post\adpll_post.wdb')
+
+In the Waveform Viewer:
+  1. Add /adpll_tb/i_rst, /adpll_tb/i_clk, /adpll_tb/o_locked, /adpll_tb/o_clk_4x.
+  2. Use two markers (Add Marker) on consecutive rising edges of o_clk_4x:
+     - Before o_locked == 1: o_clk_4x is 0/X or settling; frequency is not valid.
+     - After  o_locked == 1: delta-T between rising edges = 20.833 ns (48.000 MHz),
+       and delta-T between rising edges of i_clk = 83.333 ns (12.000 MHz).
+================================================================================
